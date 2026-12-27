@@ -35,16 +35,24 @@
     <Border Name="Field" CornerRadius="13" Background="#0D2432" BorderBrush="#CB9F78" BorderThickness="1" HorizontalAlignment="Left" Margin="0,0,0,20">
      <TextBox Name="Code" Width="290" MaxLength="14" Padding="12" TextAlignment="Center" Foreground="White" Background="Transparent" BorderThickness="0" FontSize="24" FontFamily="Consolas" CaretBrush="White" CharacterCasing="Upper" AutomationProperties.Name="Одноразовый код"/>
     </Border>
-    <ProgressBar Name="Progress" Margin="0,0,0,14" Height="6" Width="390" HorizontalAlignment="Left" Background="#284252" Foreground="{StaticResource gold}" BorderThickness="0"/>
+    <StackPanel Name="Playlist" HorizontalAlignment="Left">
+      <Button Name="Provider" Content="Открыть iLook в браузере  ↗" Padding="0,6" Foreground="#FFC38E" HorizontalAlignment="Left"/>
+      <TextBlock Text="Ссылка на плейлист M3U (HTTPS)" Foreground="#DDEAF2" FontSize="15" Margin="0,6,0,0"/><Border Width="414" CornerRadius="11" BorderThickness="1" BorderBrush="#9E835F" Background="#0C2635" Margin="0,9,0,8">
+       <PasswordBox Name="Link" MaxLength="4096" Padding="12" Background="Transparent" BorderThickness="0" Foreground="White" CaretBrush="White" FontSize="16" AutomationProperties.Name="Ссылка на плейлист M3U"/>
+      </Border>
+      <TextBlock Text="Ссылка передаётся только на выбранную приставку." FontSize="14" Foreground="#BBD0DE" Margin="0,0,0,12"/>
+     </StackPanel>
+     <ProgressBar Name="Progress" Margin="0,0,0,14" Height="6" Width="390" HorizontalAlignment="Left" Background="#284252" Foreground="{StaticResource gold}" BorderThickness="0"/>
     <TextBlock Name="Error" TextWrapping="Wrap" MaxWidth="440" HorizontalAlignment="Left" FontSize="15" Foreground="#FFCB9A" Margin="0,0,0,13"/>
     <StackPanel Orientation="Horizontal">
      <Button Name="Next" Foreground="#132432" FontSize="18" Background="{StaticResource gold}" Padding="26,14" IsDefault="True"/>
      <Button Name="More" Margin="12,0,0,0" FontSize="15"/>
     </StackPanel>
    </StackPanel>
-   <Button Name="Back" Content="←  Назад" Margin="44,0,0,25" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
+   <Button Name="Tv" Content="Уже установлено?  Подключить ТВ  →" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="44,0,0,24" Foreground="#FFCA98" FontSize="15"/><Button Name="Back" Content="←  Назад" Margin="44,0,0,25" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
    <StackPanel Name="Dots" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,42"/>
    <TextBlock Name="Step" Foreground="#CEDCE6" FontSize="15" Margin="0,0,57,34" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
   </Grid>
  </Viewbox>
 </Window>
+

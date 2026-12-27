@@ -21,7 +21,7 @@ internal partial class Installer {
             return app.Run(wizard.window);
         }
     }
-    sealed class Wizard {
+    sealed partial class Wizard {
         internal readonly Window window;
         readonly Installer tools;
         readonly bool demo;
@@ -35,7 +35,7 @@ internal partial class Installer {
         T Get<T>(string name){return (T)window.FindName(name);}
         void Show(string name,bool value){Get<UIElement>(name).Visibility=value?Visibility.Visible:Visibility.Collapsed;}
         void Text(string name,string text){Get<TextBlock>(name).Text=text;Show(name,text.Length>0);}
-        void Lock(bool value){busy=value;foreach(var e in new Control[]{devices,code,next,back,more,expert})e.IsEnabled=!value;}
+        void Lock(bool value){busy=value;foreach(var e in new Control[]{devices,code,next,back,more,expert,link,tv,provider})e.IsEnabled=!value;}
         static string Normalize(string s){return s.Trim().ToUpperInvariant().Replace("-","").Replace(" ","");}
         static bool GoodCode(string s){return Valid(Normalize(s),"[A-HJ-NP-Z2-9]{12}");}
         static Uri Server(string s){
@@ -44,10 +44,10 @@ internal partial class Installer {
             return u.Scheme=="https"||(u.Scheme=="http"&&u.Host=="127.0.0.1")?u:null;
         }
         internal static bool Test(){
-            if(!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
+            if(!PlaylistUrl("https://example.org/user.m3u?x=1&b=2")||PlaylistUrl("file:///bad")||PlaylistUrl("https://localhost/a")||!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
             using(var t=new Installer()){
                 var w=new Wizard(t,true);
-                for(int n=0;n<5;n++)w.Render(n);
+                for(int n=0;n<5;n++)w.Render(n);w.ChannelPage();
                 w.window.Close();
             }
             return true;
@@ -57,16 +57,16 @@ internal partial class Installer {
             endpoint=Server(Environment.GetEnvironmentVariable("INDIESOFT_SERVER"));
             using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("Wizard.xaml"))window=(Window)XamlReader.Load(stream);
             devices=Get<ComboBox>("Devices");code=Get<TextBox>("Code");next=Get<Button>("Next");more=Get<Button>("More");expert=Get<Button>("Expert");back=Get<Button>("Back");bar=Get<ProgressBar>("Progress");
-            expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
+            SetupTv();expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
             next.Click+=async(s,e)=>await Advance();
-            back.Click+=(s,e)=>Render(page-1);
-            more.Click+=async(s,e)=>{if(page==0){new Wizard(tools,true).window.ShowDialog();}else if(page==1){await Scan(true);}};
+            back.Click+=(s,e)=>Render(page==5?1:page-1);
+            more.Click+=async(s,e)=>{if(page==5){Render(onlyTv?0:4);return;}if(page==0){new Wizard(tools,true).window.ShowDialog();}else if(page==1){await Scan(true);}};
             window.Closing+=(s,e)=>e.Cancel=busy;
             if(demo){window.Title+=" · Демо";expert.Content="Выйти из демо";code.Text="K7T4-M9XD-32PH";}
             Render(0);
         }
         void Render(int n){
-            page=n;
+            page=n;link.Clear();Show("Playlist",false);Show("Tv",n==0);if(n==0)onlyTv=false;
             string[] headings={"Настроим","Выберите","Введите","Устанавливаем","Всё готово"};
             string[] accents={"Indie Soft","приставку","одноразовый код","Indie Soft",""};
             string[] tips={"Подключите компьютер и приставку к одной сети Wi-Fi. Возьмите пульт.","Выберите свою приставку из подключённых к компьютеру устройств.",demo?"Для демо мы подставили пример кода.":"Введите код, который прислал мастер. Он подходит для одной приставки.","Проверяем код заказа…",demo?"Демо завершено. На приставке ничего не изменилось.":"Откройте Indie Soft в приложениях на телевизоре. Теперь можно выключить отладку."};
@@ -115,12 +115,12 @@ internal partial class Installer {
         }
         async Task Advance(){
             if(busy)return;
-            if(page==4){window.Close();return;}
+            if(page==5){await ConnectTv();return;}if(page==4){window.Close();return;}
             if(page==0){Render(1);await Scan(false);return;}
             if(page==1){
                 if(devices.Items.Count==0){await Scan(false);return;}
                 if(devices.SelectedIndex<0){Text("Error","Выберите приставку.");return;}
-                if(!demo&&endpoint==null){Text("Error","Сервер пока не настроен. Для установки с файлом APK откройте режим мастера.");return;}
+                if(onlyTv){ChannelPage();return;}if(!demo&&endpoint==null){Text("Error","Сервер пока не настроен. Для установки с файлом APK откройте режим мастера.");return;}
                 Render(2);return;
             }
             if(page!=2)return;
@@ -136,7 +136,7 @@ internal partial class Installer {
                         for(int i=0;i<25;i++){await Task.Delay(45);bar.Value++;}
                     }
                 }else await Install(id,input);
-                Render(4);
+                ChannelPage();
             }catch(Exception e){
                 Render(2);Text("Error",e is InvalidOperationException?e.Message:"Не удалось завершить установку. Проверьте подключение и повторите с тем же кодом.");
             }finally{Lock(false);}
