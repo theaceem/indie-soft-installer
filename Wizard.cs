@@ -1,0 +1,189 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Markup;
+
+internal partial class Installer {
+    static int StartWizard(string[] args){
+        var app=new Application();
+        using(var tools=new Installer()){
+            var wizard=new Wizard(tools,args.Contains("--demo"));
+            return app.Run(wizard.window);
+        }
+    }
+    sealed class Wizard {
+        internal readonly Window window;
+        readonly Installer tools;
+        readonly bool demo;
+        readonly ComboBox devices; readonly TextBox code;
+        readonly Button next,more,back,expert;
+        readonly ProgressBar bar;
+        readonly Uri endpoint;
+        int page; bool busy; string session,order,serial,pendingDevice;
+        static readonly JavaScriptSerializer json=new JavaScriptSerializer();
+        static readonly HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromMinutes(3),MaxResponseContentBufferSize=100663296};
+        T Get<T>(string name){return (T)window.FindName(name);}
+        void Show(string name,bool value){Get<UIElement>(name).Visibility=value?Visibility.Visible:Visibility.Collapsed;}
+        void Text(string name,string text){Get<TextBlock>(name).Text=text;Show(name,text.Length>0);}
+        void Lock(bool value){busy=value;foreach(var e in new Control[]{devices,code,next,back,more,expert})e.IsEnabled=!value;}
+        static string Normalize(string s){return s.Trim().ToUpperInvariant().Replace("-","").Replace(" ","");}
+        static bool GoodCode(string s){return Valid(Normalize(s),"[A-HJ-NP-Z2-9]{12}");}
+        static Uri Server(string s){
+            Uri u;
+            if(!Uri.TryCreate(s,UriKind.Absolute,out u)||u.UserInfo!=""||u.Query!=""||u.Fragment!=""||u.AbsolutePath!="/")return null;
+            return u.Scheme=="https"||(u.Scheme=="http"&&u.Host=="127.0.0.1")?u:null;
+        }
+        internal static bool Test(){
+            if(!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
+            using(var t=new Installer()){
+                var w=new Wizard(t,true);
+                for(int n=0;n<5;n++)w.Render(n);
+                w.window.Close();
+            }
+            return true;
+        }
+        internal Wizard(Installer t,bool preview){
+            tools=t;demo=preview;
+            endpoint=Server(Environment.GetEnvironmentVariable("INDIESOFT_SERVER"));
+            using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("Wizard.xaml"))window=(Window)XamlReader.Load(stream);
+            devices=Get<ComboBox>("Devices");code=Get<TextBox>("Code");next=Get<Button>("Next");more=Get<Button>("More");expert=Get<Button>("Expert");back=Get<Button>("Back");bar=Get<ProgressBar>("Progress");
+            expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
+            next.Click+=async(s,e)=>await Advance();
+            back.Click+=(s,e)=>Render(page-1);
+            more.Click+=async(s,e)=>{if(page==0){new Wizard(tools,true).window.ShowDialog();}else if(page==1){await Scan(true);}};
+            window.Closing+=(s,e)=>e.Cancel=busy;
+            if(demo){window.Title+=" · Демо";expert.Content="Выйти из демо";code.Text="K7T4-M9XD-32PH";}
+            Render(0);
+        }
+        void Render(int n){
+            page=n;
+            string[] headings={"Настроим","Выберите","Введите","Устанавливаем","Всё готово"};
+            string[] accents={"Indie Soft","приставку","одноразовый код","Indie Soft",""};
+            string[] tips={"Подключите компьютер и приставку к одной сети Wi-Fi. Возьмите пульт.","Выберите свою приставку из подключённых к компьютеру устройств.",demo?"Для демо мы подставили пример кода.":"Введите код, который прислал мастер. Он подходит для одной приставки.","Проверяем код заказа…",demo?"Демо завершено. На приставке ничего не изменилось.":"Откройте Indie Soft в приложениях на телевизоре. Теперь можно выключить отладку."};
+            Text("Title",headings[n]);Text("Accent",accents[n]);Text("Info",tips[n]);Text("Error","");
+            Show("Devices",n==1);Show("Field",n==2);Show("Progress",n==3);Show("Back",n==1||n==2);
+            Show("More",n==1&&!demo||n==0&&!demo);
+            more.Content=n==0?"Посмотреть демо":"Выбрать adb.exe";
+            next.Content=new[]{"Начать    →","Продолжить    →",demo?"Продолжить    →":"Установить    →","","Закрыть"}[n];
+            Show("Next",n!=3);
+            Text("Step",n==4?"Готово":"Шаг "+(n+1)+" из 4");
+            var dots=Get<StackPanel>("Dots");dots.Children.Clear();
+            for(int i=0;i<4;i++){
+                bool on=i==Math.Min(3,n);
+                dots.Children.Add(new Border{Background=on?(Brush)window.Resources["gold"]:Brushes.SlateGray,CornerRadius=new CornerRadius(4),Margin=new Thickness(4),Height=7,Width=on?27:7});
+            }
+            if(SystemParameters.ClientAreaAnimation){
+                Get<StackPanel>("Panel").BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.25,1,TimeSpan.FromMilliseconds(280)));
+                var lift=new DoubleAnimation(0,-7,TimeSpan.FromSeconds(1.45)){AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever};
+                Get<System.Windows.Shapes.Path>("Mark").RenderTransform.BeginAnimation(TranslateTransform.YProperty,n==3?lift:null);
+            }
+            if(n==2)code.Focus();
+        }
+        async Task Scan(bool select){
+            if(demo){devices.Items.Clear();devices.Items.Add("Xiaomi TV Box S  ·  2-е поколение");devices.SelectedIndex=0;return;}
+            if(select){
+                var dlg=new Microsoft.Win32.OpenFileDialog{Filter="Android Platform Tools|adb.exe"};
+                if(dlg.ShowDialog(window)!=true)return;
+                tools.adb=dlg.FileName;
+            }
+            if(!File.Exists(tools.adb)){
+                string local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Android","Sdk","platform-tools","adb.exe");
+                if(File.Exists(local))tools.adb=local;
+            }
+            devices.Items.Clear();Lock(true);Text("Error","");
+            try{
+                if(!File.Exists(tools.adb))throw new Exception("Укажите adb.exe из Android Platform Tools. Если нужна помощь, обратитесь к мастеру.");
+                var result=await Task.Run(()=>tools.Run("devices"));
+                foreach(string line in result.Split('\n')){
+                    string[] a=Regex.Split(line.Trim(),@"\s+");
+                    if(a.Length==2&&a[1]=="device"&&Serial(a[0]))devices.Items.Add(a[0]);
+                }
+                if(devices.Items.Count==1)devices.SelectedIndex=0;
+                if(devices.Items.Count==0)Text("Error","Подключите приставку по ADB и подтвердите доступ на телевизоре.");
+            }catch(Exception e){Text("Error",e.Message);}
+            finally{next.Content=devices.Items.Count==0?"Повторить поиск":"Продолжить    →";Lock(false);}
+        }
+        async Task Advance(){
+            if(busy)return;
+            if(page==4){window.Close();return;}
+            if(page==0){Render(1);await Scan(false);return;}
+            if(page==1){
+                if(devices.Items.Count==0){await Scan(false);return;}
+                if(devices.SelectedIndex<0){Text("Error","Выберите приставку.");return;}
+                if(!demo&&endpoint==null){Text("Error","Сервер пока не настроен. Для установки с файлом APK откройте режим мастера.");return;}
+                Render(2);return;
+            }
+            if(page!=2)return;
+            string input=Normalize(code.Text);
+            if(!GoodCode(input)){Text("Error","Проверьте код. В нём должно быть 12 букв и цифр.");return;}
+            string id=(string)devices.SelectedItem;
+            if(!demo&&MessageBox.Show(window,"Приставка: "+id+"\nСервер: "+endpoint.Host+"\nПродолжить установку только если вы доверяете этому серверу.", "Indie Soft",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            Lock(true);Render(3);bar.Value=0;
+            try{
+                if(demo){
+                    foreach(string s in new[]{"Проверяем код…","Загружаем вашу сборку…","Устанавливаем на приставку…","Получаем лицензию…"}){
+                        Text("Info",s);
+                        for(int i=0;i<25;i++){await Task.Delay(45);bar.Value++;}
+                    }
+                }else await Install(id,input);
+                Render(4);
+            }catch(Exception e){
+                Render(2);Text("Error",e is InvalidOperationException?e.Message:"Не удалось завершить установку. Проверьте подключение и повторите с тем же кодом.");
+            }finally{Lock(false);}
+        }
+        async Task<byte[]> Post(string route,object body){
+            using(var data=new StringContent(json.Serialize(body),Encoding.UTF8,"application/json"))
+            using(var reply=await client.PostAsync(new Uri(endpoint,route),data)){
+                if(!reply.IsSuccessStatusCode)throw new InvalidOperationException("Сервер отклонил запрос. Проверьте срок кода и выбранную приставку.");
+                return await reply.Content.ReadAsByteArrayAsync();
+            }
+        }
+        static string Value(byte[] data,string name){
+            var obj=json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(Encoding.UTF8.GetString(data));
+            return obj[name] as string;
+        }
+        async Task Install(string id,string input){
+            string prefix="-s "+id+" ";
+            if(await Task.Run(()=>tools.Run(prefix+"shell getprop ro.build.version.sdk"))!="34"||
+               !(await Task.Run(()=>tools.Run(prefix+"shell pm list features"))).Contains("feature:android.software.leanback"))
+                throw new InvalidOperationException("Поддерживается Android TV 14. Код ещё не использован.");
+            if(input!=order){
+                byte[] secret=new byte[32];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(secret);
+                session=BitConverter.ToString(secret).Replace("-","").ToLowerInvariant();order=input;serial=id;pendingDevice=null;
+            }
+            if(id!=serial)throw new InvalidOperationException("Выберите исходную приставку.");
+            if(pendingDevice==null){
+                string sha=Value(await Post("redeem",new {code=input,session=session}),"sha");
+                Text("Info","Загружаем вашу сборку…");bar.Value=22;
+                byte[] apk=await Post("download",new {session=session});
+                string temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".apk");
+                try{
+                    using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))f.Write(apk,0,apk.Length);
+                    if(!Valid(sha,"[a-fA-F0-9]{64}")||!String.Equals(sha,Digest(temp),StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Ошибка проверки файла. Установка отменена.");
+                    Text("Info","Устанавливаем на приставку…");bar.Value=55;
+                    var result=await Task.Run(()=>tools.Run(prefix+"install -r \""+temp+"\""));
+                    if(!Regex.IsMatch(result,@"(?m)^Success\s*$"))throw new InvalidOperationException("Приставка не подтвердила установку.");
+                }finally{File.Delete(temp);}
+                Text("Info","Получаем лицензию для приставки…");bar.Value=83;
+                pendingDevice=Parse(await Task.Run(()=>tools.Run(prefix+Provider+"request")));
+            }
+            string device=Parse(await Task.Run(()=>tools.Run(prefix+Provider+"request")));
+            if(device!=pendingDevice)throw new InvalidOperationException("Ключ приставки изменился. Обратитесь к мастеру.");
+            string license=Value(await Post("license",new {session=session,device=device}),"license");
+            if(!Token(license)||!(await Task.Run(()=>tools.Run(prefix+Provider+"activate --arg "+license))).Contains("activated=true"))
+                throw new InvalidOperationException("Приставка не подтвердила активацию. Обратитесь к мастеру.");
+            bar.Value=100;
+        }
+    }
+}
+

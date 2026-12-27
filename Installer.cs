@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Linq;
 
-internal class Installer : Form {
+internal partial class Installer : Form {
     const string Provider = "shell content call --uri content://studio.indiesoft.tv.activation --method ";
     readonly Color ink=Color.FromArgb(8,25,37), gold=Color.FromArgb(255,191,139);
     ComboBox devices=new ComboBox();
@@ -105,9 +105,10 @@ internal class Installer : Form {
     [STAThread] static int Main(string[] args){
         if(args.Contains("--self-test")){
             string id="IST1."+new string('a',64);
-            return Serial("tv:5555")&&!Serial("-s")&&!Serial("test & x")&&Token("IS1."+new string('A',96))&&!Token("IS1.invalid")&&Parse("Result: Bundle[{request="+id+"}]")==id?0:1;
+            return Wizard.Test() && Serial("tv:5555")&&!Serial("-s")&&!Serial("test & x")&&Token("IS1."+new string('A',96))&&!Token("IS1.invalid")&&Parse("Result: Bundle[{request="+id+"}]")==id?0:1;
         }
-        Application.EnableVisualStyles();Application.Run(new Installer());return 0;
+        Application.EnableVisualStyles();return StartWizard(args);
     }
 }
+
 
