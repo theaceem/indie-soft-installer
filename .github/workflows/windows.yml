@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Fetch tested installer and publish preview
         env:
@@ -39,3 +40,4 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n windows-setup
           sha256sum -c SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Indie Soft Installer $GITHUB_REF_NAME" --notes "Windows preview · Открытый установщик для Android TV 14. Скачайте IndieSoftSetup.exe и проверьте SHA-256. Нужны Android Platform Tools и отдельный APK. EXE без подписи издателя. На физической приставке ещё не проверен." IndieSoftSetup.exe SHA256SUMS.txt
+
