@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -9,6 +10,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Markup;
@@ -35,7 +37,7 @@ internal partial class Installer {
         T Get<T>(string name){return (T)window.FindName(name);}
         void Show(string name,bool value){Get<UIElement>(name).Visibility=value?Visibility.Visible:Visibility.Collapsed;}
         void Text(string name,string text){Get<TextBlock>(name).Text=text;Show(name,text.Length>0);}
-        void Lock(bool value){busy=value;foreach(var e in new Control[]{devices,code,next,back,more,expert,link,tv,provider})e.IsEnabled=!value;}
+        void Lock(bool value){busy=value;foreach(var e in new Control[]{Get<Button>("Customize"),devices,code,next,back,more,expert,link,tv,provider})e.IsEnabled=!value;}
         static string Normalize(string s){return s.Trim().ToUpperInvariant().Replace("-","").Replace(" ","");}
         static bool GoodCode(string s){return Valid(Normalize(s),"[A-HJ-NP-Z2-9]{12}");}
         static Uri Server(string s){
@@ -48,6 +50,15 @@ internal partial class Installer {
             using(var t=new Installer()){
                 var w=new Wizard(t,true);
                 for(int n=0;n<5;n++)w.Render(n);w.ChannelPage();
+                w.ReadDock(Sample());w.DrawDock();
+                if(w.selected.Count!=3||w.apps.Count!=8||w.Pins()!="a.tv,b.tv,c.tv")return false;
+                var list=w.Get<StackPanel>("Available");
+                var first=(CheckBox)list.Children[0];
+                w.MovePin(list,first,"a.tv",2);
+                if(w.Pins()!="b.tv,c.tv,a.tv"||list.Children[2]!=first||first.IsChecked!=true)return false;
+                w.MovePin(list,first,"a.tv",0);
+                if(w.Pins()!="a.tv,b.tv,c.tv"||list.Children[0]!=first)return false;
+                w.selected.Clear();if(w.Pins()!="none")return false;
                 w.window.Close();
             }
             return true;
@@ -57,7 +68,7 @@ internal partial class Installer {
             endpoint=Server(Environment.GetEnvironmentVariable("INDIESOFT_SERVER"));
             using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("Wizard.xaml"))window=(Window)XamlReader.Load(stream);
             devices=Get<ComboBox>("Devices");code=Get<TextBox>("Code");next=Get<Button>("Next");more=Get<Button>("More");expert=Get<Button>("Expert");back=Get<Button>("Back");bar=Get<ProgressBar>("Progress");
-            SetupTv();expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
+            SetupTv();SetupDock();expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
             next.Click+=async(s,e)=>await Advance();
             back.Click+=(s,e)=>Render(page==5?1:page-1);
             more.Click+=async(s,e)=>{if(page==5){Render(onlyTv?0:4);return;}if(page==0){new Wizard(tools,true).window.ShowDialog();}else if(page==1){await Scan(true);}};
@@ -65,8 +76,141 @@ internal partial class Installer {
             if(demo){window.Title+=" · Демо";expert.Content="Выйти из демо";code.Text="K7T4-M9XD-32PH";}
             Render(0);
         }
+        bool editing;
+        readonly Dictionary<string,string> apps=new Dictionary<string,string>();
+        readonly List<string> selected=new List<string>();
+        static string Sample(){
+            return "dock="+Convert.ToBase64String(Encoding.UTF8.GetBytes("v1\nb.tv\t2\tYouTube\na.tv\t1\tLampa\nc.tv\t3\tКинопоиск\nd.tv\t0\tZona\ne.tv\t0\tФайлы\nf.tv\t0\tБраузер\ng.tv\t0\tTelevizo\nh.tv\t0\tVLC\n"));
+        }
+        void SetupDock(){
+            Get<Button>("Customize").Click+=async(s,e)=>{
+                if(page==4){await OpenDock();return;}
+                editing=true;Render(1);Text("Info","Выберите приставку с активированной Indie Soft.");await Scan(false);
+            };
+            Get<Button>("CancelDock").Click+=(s,e)=>CloseDock();
+            Get<Button>("SaveDock").Click+=async(s,e)=>{
+                busy=true;Get<Grid>("Editor").IsEnabled=false;
+                try{
+                    string args=DockCommand()+"setDock --arg "+Pins();
+                    if(!demo&&!(await Task.Run(()=>tools.Run(args))).Contains("saved=true"))
+                        throw new Exception();
+                    CloseDock();Render(4);
+                    Text("Info",demo?"В демо на приставке ничего не изменилось.":"Порядок сохранён. Откройте Indie Soft заново, чтобы увидеть изменения.");
+                }catch{Text("Notice","Нет подтверждения от приставки. Проверьте подключение и список приложений.");}
+                finally{Get<Grid>("Editor").IsEnabled=true;busy=false;}
+            };
+        }
+        string Pins(){return selected.Count==0?"none":String.Join(",",selected);}
+        string DockCommand(){
+            string id=(string)devices.SelectedItem;
+            if(!demo&&(id==null||!Serial(id)))throw new Exception();
+            return "-s "+id+" "+Provider;
+        }
+        void CloseDock(){Show("Editor",false);Show("MainPane",true);}
+        async Task OpenDock(){
+            Lock(true);Text("Error","Читаем список приложений…");
+            try{
+                string cmd=DockCommand()+"dock";
+                ReadDock(demo?Sample():await Task.Run(()=>tools.Run(cmd)));
+                DrawDock();Show("MainPane",false);Show("Editor",true);Text("Error","");
+            }catch{Text("Error","Проверьте подключение. Нужна активированная Indie Soft версии 0.3 или новее.");}
+            finally{Lock(false);}
+        }
+        void ReadDock(string output){
+            var match=Regex.Match(output,@"\bdock=([A-Za-z0-9+/]+=*)");
+            var lines=Encoding.UTF8.GetString(Convert.FromBase64String(match.Groups[1].Value)).Split('\n');
+            if(lines[0]!="v1")throw new FormatException();
+            apps.Clear();selected.Clear();
+            var order=new SortedDictionary<int,string>();
+            foreach(string line in lines.Skip(1)){
+                if(line=="")continue;
+                var a=line.Split('\t');
+                if(a.Length!=3||!Valid(a[0],"[A-Za-z0-9_.]+"))throw new FormatException();
+                apps.Add(a[0],String.IsNullOrWhiteSpace(a[2])?a[0]:a[2]);
+                int n=Int32.Parse(a[1]);if(n<0||n>6)throw new FormatException();
+                if(n>0)order.Add(n,a[0]);
+            }
+            selected.AddRange(order.Values);
+        }
+        void MovePin(StackPanel list,CheckBox box,string id,int target){
+            int from=selected.IndexOf(id);
+            if(from<0||target<0||target>=selected.Count||from==target)return;
+            selected.RemoveAt(from);selected.Insert(target,id);
+            list.Children.Remove(box);list.Children.Insert(target,box);
+            box.Focus();
+        }
+        void BindPin(StackPanel list,CheckBox box,string id){
+            int from=-1,target=-1;
+            double start=0;
+            bool moving=false;
+            Action reset=()=>{
+                from=-1;moving=false;box.Tag=null;box.Cursor=Cursors.Hand;Panel.SetZIndex(box,0);
+                foreach(UIElement item in list.Children)item.RenderTransform=Transform.Identity;
+            };
+            box.Click+=(s,e)=>{
+                if(box.IsChecked==true)selected.Add(id);else selected.Remove(id);
+                int pos=selected.Count-(box.IsChecked==true?1:0);
+                if(list.Children.IndexOf(box)!=pos){
+                    list.Children.Remove(box);list.Children.Insert(pos,box);
+                }
+                UpdateChoice();box.Focus();box.BringIntoView();
+            };
+            box.PreviewMouseLeftButtonDown+=(s,e)=>{
+                if(box.IsChecked!=true||selected.Count<2)return;
+                start=e.GetPosition(list).Y;target=from=selected.IndexOf(id);
+            };
+            box.PreviewMouseMove+=(s,e)=>{
+                if(from<0||!box.IsMouseCaptured||e.LeftButton!=MouseButtonState.Pressed)return;
+                double dy=e.GetPosition(list).Y-start,h=box.ActualHeight;
+                if(!moving&&Math.Abs(dy)<SystemParameters.MinimumVerticalDragDistance)return;
+                moving=true;e.Handled=true;box.Tag="moving";box.Cursor=Cursors.SizeNS;Panel.SetZIndex(box,1);
+                dy=Math.Max(-from*h,Math.Min((selected.Count-1-from)*h,dy));
+                target=from+(int)Math.Round(dy/h);
+                for(int i=0;i<selected.Count;i++){
+                    double shift=i==from?dy:i>from&&i<=target?-h:i<from&&i>=target?h:0;
+                    list.Children[i].RenderTransform=new TranslateTransform(0,shift);
+                }
+            };
+            box.PreviewMouseLeftButtonUp+=(s,e)=>{
+                if(!moving){from=-1;return;}
+                e.Handled=true;
+                Point p=e.GetPosition(list);
+                reset();box.ReleaseMouseCapture();
+                if(p.X>=0&&p.X<=list.ActualWidth&&p.Y>=0&&p.Y<=list.ActualHeight)
+                    MovePin(list,box,id,target);
+            };
+            box.LostMouseCapture+=(s,e)=>{if(from>=0)reset();};
+            box.PreviewKeyDown+=(s,e)=>{
+                if(from>=0&&e.Key==Key.Escape){reset();box.ReleaseMouseCapture();e.Handled=true;}
+                if(from<0&&Keyboard.Modifiers==System.Windows.Input.ModifierKeys.Control&&(e.Key==Key.Up||e.Key==Key.Down)){
+                    MovePin(list,box,id,selected.IndexOf(id)+(e.Key==Key.Up?-1:1));e.Handled=true;
+                }
+            };
+        }
+        void UpdateChoice(){
+            bool full=selected.Count>=6;
+            foreach(var box in Get<StackPanel>("Available").Children.OfType<CheckBox>())
+                box.IsEnabled=!full||box.IsChecked==true;
+            Text("Notice",full?"Чтобы выбрать другое приложение, сначала снимите одну галочку.":"");
+        }
+        void DrawDock(){
+            var list=Get<StackPanel>("Available");
+            list.Children.Clear();Get<ScrollViewer>("AppScroll").ScrollToTop();
+            Text("DockTitle","Что показать на главном экране?");
+            Text("Intro","Выберите до 6 приложений. Перетащите их в нужном порядке.");
+            foreach(string id in selected.Concat(apps.Keys.Except(selected).OrderBy(k=>apps[k]))){
+                var box=new CheckBox{Content=apps[id],IsChecked=selected.Contains(id)};
+                BindPin(list,box,id);
+                list.Children.Add(box);
+            }
+            if(apps.Count==0){
+                list.Children.Add(new TextBlock{Text="На приставке пока нет других приложений.",Margin=new Thickness(16),FontSize=17});
+                Text("Intro","На главном экране останется Indie TV.");
+            }
+            UpdateChoice();
+        }
         void Render(int n){
-            page=n;link.Clear();Show("Playlist",false);Show("Tv",n==0);if(n==0)onlyTv=false;
+            page=n;link.Clear();Show("Customize",n==0||n==4);if(n==0)editing=false;Show("Playlist",false);Show("Tv",n==0);if(n==0)onlyTv=false;
             string[] headings={"Настроим","Выберите","Введите","Устанавливаем","Всё готово"};
             string[] accents={"Indie Soft","приставку","одноразовый код","Indie Soft",""};
             string[] tips={"Подключите компьютер и приставку к одной сети Wi-Fi. Возьмите пульт.","Выберите свою приставку из подключённых к компьютеру устройств.",demo?"Для демо мы подставили пример кода.":"Введите код, который прислал мастер. Он подходит для одной приставки.","Проверяем код заказа…",demo?"Демо завершено. На приставке ничего не изменилось.":"Откройте Indie Soft в приложениях на телевизоре. Теперь можно выключить отладку."};
@@ -120,7 +264,7 @@ internal partial class Installer {
             if(page==1){
                 if(devices.Items.Count==0){await Scan(false);return;}
                 if(devices.SelectedIndex<0){Text("Error","Выберите приставку.");return;}
-                if(onlyTv){ChannelPage();return;}if(!demo&&endpoint==null){Text("Error","Сервер пока не настроен. Для установки с файлом APK откройте режим мастера.");return;}
+                if(editing){await OpenDock();return;}if(onlyTv){ChannelPage();return;}if(!demo&&endpoint==null){Text("Error","Сервер пока не настроен. Для установки с файлом APK откройте режим мастера.");return;}
                 Render(2);return;
             }
             if(page!=2)return;
@@ -186,4 +330,3 @@ internal partial class Installer {
         }
     }
 }
-

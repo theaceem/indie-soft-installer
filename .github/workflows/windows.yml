@@ -39,5 +39,4 @@ jobs:
           set -eu
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n windows-setup
           sha256sum -c SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Indie Soft Installer $GITHUB_REF_NAME" --notes "Windows preview · Открытый установщик для Android TV 14. Скачайте IndieSoftSetup.exe и проверьте SHA-256. Нужны Android Platform Tools и отдельный APK. EXE без подписи издателя. На физической приставке ещё не проверен." IndieSoftSetup.exe SHA256SUMS.txt
-
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Indie Soft Installer $GITHUB_REF_NAME" --notes "Выбор приложений для главного экрана Android TV 14. Отметьте до шести приложений и перетащите их в нужном порядке. Демо доступно без приставки. Для сохранения нужна активированная Indie Soft 0.3.0 или новее и Android Platform Tools. APK и сервер активации не входят в комплект. EXE без подписи издателя. Сверьте SHA-256. Новая функция проверена локально в демо." IndieSoftSetup.exe SHA256SUMS.txt

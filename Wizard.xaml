@@ -17,6 +17,7 @@
  <Window.Background><RadialGradientBrush Center=".76,.46" GradientOrigin=".76,.46" RadiusX=".63" RadiusY=".86"><GradientStop Color="#1C394A" Offset="0"/><GradientStop Color="#0B2231" Offset=".51"/><GradientStop Color="#061521" Offset="1"/></RadialGradientBrush></Window.Background>
  <Viewbox Stretch="Uniform">
   <Grid Width="952" Height="608">
+   <Grid Name="MainPane">
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="56,34">
     <Path Data="{StaticResource symbol}" Fill="{StaticResource gold}" Stretch="Uniform" Width="31" Height="31"/>
     <TextBlock Text="Indie Soft" Margin="10,0" FontSize="23" FontWeight="Bold"/>
@@ -49,10 +50,51 @@
      <Button Name="More" Margin="12,0,0,0" FontSize="15"/>
     </StackPanel>
    </StackPanel>
-   <Button Name="Tv" Content="Уже установлено?  Подключить ТВ  →" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="44,0,0,24" Foreground="#FFCA98" FontSize="15"/><Button Name="Back" Content="←  Назад" Margin="44,0,0,25" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
+   <Button Name="Tv" Content="Подключить ТВ  →" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="44,0,0,24" Foreground="#FFCA98" FontSize="15"/><Button Name="Back" Content="←  Назад" Margin="44,0,0,25" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
    <StackPanel Name="Dots" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,42"/>
    <TextBlock Name="Step" Foreground="#CEDCE6" FontSize="15" Margin="0,0,57,34" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+   <Button Name="Customize" Content="Главный экран  →" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="202,0,0,24" Foreground="#FFCA98" FontSize="15"/>
+   </Grid>
+   <Grid Name="Editor" Visibility="Collapsed">
+    <Grid.Resources>
+     <Style TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Height" Value="42"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+       <Border Name="Row" Background="Transparent" CornerRadius="10" Margin="0,1" Padding="16,0">
+        <Grid>
+         <Path Name="Grip" Visibility="Hidden" HorizontalAlignment="Left" VerticalAlignment="Center" Data="M0 0h1 M6 0h1 M0 5h1 M6 5h1 M0 10h1 M6 10h1" Stroke="#ACC4D4" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+         <TextBlock Text="{TemplateBinding Content}" Foreground="#F6FAFF" FontSize="18" VerticalAlignment="Center" Margin="26,0,42,0" TextTrimming="CharacterEllipsis"/>
+         <Border Name="Box" Width="22" Height="22" BorderBrush="#80A2B5" BorderThickness="1" HorizontalAlignment="Right" CornerRadius="7">
+          <Path Name="Tick" Visibility="Hidden" Stroke="#102635" StrokeThickness="2.2" Data="M0 5 L4 9 L12 0" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+         </Border>
+        </Grid>
+       </Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Grip" Property="Visibility" Value="Visible"/><Setter TargetName="Box" Property="Background" Value="{StaticResource gold}"/><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource gold}"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#16FFFFFF"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="Background" Value="#21FFFFFF"/></Trigger>
+        <Trigger Property="Tag" Value="moving"><Setter TargetName="Row" Property="Background" Value="#285067"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value=".53"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+     </Style>
+    </Grid.Resources>
+    <StackPanel Width="588" VerticalAlignment="Center">
+     <TextBlock Name="DockTitle" FontSize="34" FontWeight="SemiBold"/>
+     <TextBlock Name="Intro" FontSize="17" Foreground="#CFDDE8" Margin="0,6,0,16"/>
+     <Border Background="#85071B2B" CornerRadius="18" Padding="6" BorderBrush="#22FFFFFF" BorderThickness="1">
+      <ScrollViewer Name="AppScroll" MaxHeight="336" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><StackPanel Name="Available"/></ScrollViewer>
+     </Border>
+     <TextBlock Name="Notice" TextWrapping="Wrap" Foreground="#FFCA98" FontSize="15" Margin="0,10,0,0"/>
+     <Grid Margin="0,18,0,0">
+      <StackPanel Orientation="Horizontal">
+       <Button Name="SaveDock" Content="Сохранить" Background="{StaticResource gold}" Foreground="#132432" Padding="26,13" FontSize="17"/>
+       <Button Name="CancelDock" Content="Отмена" Margin="12,0,0,0"/>
+      </StackPanel>
+     </Grid>
+    </StackPanel>
+   </Grid>
   </Grid>
  </Viewbox>
 </Window>
-
