@@ -30,7 +30,7 @@ internal partial class Installer {
         readonly ComboBox devices; readonly TextBox code;
         readonly Button next,more,back,expert;
         readonly ProgressBar bar;
-        readonly Uri endpoint;
+        Uri endpoint;
         int page; bool busy; string session,order,serial,pendingDevice;
         static readonly JavaScriptSerializer json=new JavaScriptSerializer();
         static readonly HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromMinutes(3),MaxResponseContentBufferSize=100663296};
@@ -46,7 +46,7 @@ internal partial class Installer {
             return u.Scheme=="https"||(u.Scheme=="http"&&u.Host=="127.0.0.1")?u:null;
         }
         internal static bool Test(){
-            if(!PlaylistUrl("https://example.org/user.m3u?x=1&b=2")||PlaylistUrl("file:///bad")||PlaylistUrl("https://localhost/a")||!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
+            if(!EasyTest()||!RouteTest()||!PlaylistUrl("https://example.org/user.m3u?x=1&b=2")||PlaylistUrl("file:///bad")||PlaylistUrl("https://localhost/a")||!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
             using(var t=new Installer()){
                 var w=new Wizard(t,true);
                 for(int n=0;n<5;n++)w.Render(n);w.ChannelPage();
@@ -65,7 +65,8 @@ internal partial class Installer {
         }
         internal Wizard(Installer t,bool preview){
             tools=t;demo=preview;
-            endpoint=Server(Environment.GetEnvironmentVariable("INDIESOFT_SERVER"));
+            string configured=Environment.GetEnvironmentVariable("INDIESOFT_SERVER");
+            endpoint=Server(String.IsNullOrWhiteSpace(configured)?BuildEndpoint.Url:configured);
             using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("Wizard.xaml"))window=(Window)XamlReader.Load(stream);
             devices=Get<ComboBox>("Devices");code=Get<TextBox>("Code");next=Get<Button>("Next");more=Get<Button>("More");expert=Get<Button>("Expert");back=Get<Button>("Back");bar=Get<ProgressBar>("Progress");
             SetupTv();SetupDock();expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
@@ -217,7 +218,7 @@ internal partial class Installer {
             Text("Title",headings[n]);Text("Accent",accents[n]);Text("Info",tips[n]);Text("Error","");
             Show("Devices",n==1);Show("Field",n==2);Show("Progress",n==3);Show("Back",n==1||n==2);
             Show("More",n==1&&!demo||n==0&&!demo);
-            more.Content=n==0?"Посмотреть демо":"Выбрать adb.exe";
+            more.Content=n==0?"Посмотреть демо":"Подключить ТВ / ADB";
             next.Content=new[]{"Начать    →","Продолжить    →",demo?"Продолжить    →":"Установить    →","","Закрыть"}[n];
             Show("Next",n!=3);
             Text("Step",n==4?"Готово":"Шаг "+(n+1)+" из 4");
@@ -235,25 +236,20 @@ internal partial class Installer {
         }
         async Task Scan(bool select){
             if(demo){devices.Items.Clear();devices.Items.Add("Xiaomi TV Box S  ·  2-е поколение");devices.SelectedIndex=0;return;}
-            if(select){
-                var dlg=new Microsoft.Win32.OpenFileDialog{Filter="Android Platform Tools|adb.exe"};
-                if(dlg.ShowDialog(window)!=true)return;
-                tools.adb=dlg.FileName;
-            }
-            if(!File.Exists(tools.adb)){
-                string local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Android","Sdk","platform-tools","adb.exe");
-                if(File.Exists(local))tools.adb=local;
-            }
+            LocateAdb();
+            string target=null;
+            if(select||!File.Exists(tools.adb))target=AdbDialog();
             devices.Items.Clear();Lock(true);Text("Error","");
             try{
                 if(!File.Exists(tools.adb))throw new Exception("Укажите adb.exe из Android Platform Tools. Если нужна помощь, обратитесь к мастеру.");
+                if(target!=null)await Task.Run(()=>tools.Run("connect "+target));
                 var result=await Task.Run(()=>tools.Run("devices"));
                 foreach(string line in result.Split('\n')){
                     string[] a=Regex.Split(line.Trim(),@"\s+");
                     if(a.Length==2&&a[1]=="device"&&Serial(a[0]))devices.Items.Add(a[0]);
                 }
                 if(devices.Items.Count==1)devices.SelectedIndex=0;
-                if(devices.Items.Count==0)Text("Error","Подключите приставку по ADB и подтвердите доступ на телевизоре.");
+                if(devices.Items.Count==0)Text("Error","Нажмите «Подключить ТВ / ADB», введите IP приставки и подтвердите доступ на телевизоре.");
             }catch(Exception e){Text("Error",e.Message);}
             finally{next.Content=devices.Items.Count==0?"Повторить поиск":"Продолжить    →";Lock(false);}
         }
@@ -264,7 +260,12 @@ internal partial class Installer {
             if(page==1){
                 if(devices.Items.Count==0){await Scan(false);return;}
                 if(devices.SelectedIndex<0){Text("Error","Выберите приставку.");return;}
-                if(editing){await OpenDock();return;}if(onlyTv){ChannelPage();return;}if(!demo&&endpoint==null){Text("Error","Сервер пока не настроен. Для установки с файлом APK откройте режим мастера.");return;}
+                if(editing){await OpenDock();return;}if(onlyTv){ChannelPage();return;}
+                if(!demo&&endpoint==null&&!String.IsNullOrEmpty(BuildEndpoint.ManifestUrl)){
+                    Lock(true);Text("Info","Проверяем адрес сервера Indie Soft…");
+                    try{endpoint=await RoutedServer();}catch{}finally{Lock(false);}
+                }
+                if(!demo&&endpoint==null){Text("Error","Сервер Indie Soft временно недоступен. Повторите попытку позже.");return;}
                 Render(2);return;
             }
             if(page!=2)return;
@@ -323,7 +324,12 @@ internal partial class Installer {
             }
             string device=Parse(await Task.Run(()=>tools.Run(prefix+Provider+"request")));
             if(device!=pendingDevice)throw new InvalidOperationException("Ключ приставки изменился. Обратитесь к мастеру.");
-            string license=Value(await Post("license",new {session=session,device=device}),"license");
+            string challenge=Value(await Post("challenge",new {session=session}),"challenge");
+            if(challenge==null||!Valid(challenge,"[a-f0-9]{64}"))throw new InvalidOperationException("Invalid device challenge.");
+            string proofOutput=await Task.Run(()=>tools.Run(prefix+Provider+"prove --arg "+challenge));
+            var proofMatch=Regex.Match(proofOutput,@"\bproof=([A-Za-z0-9_-]{80,160})\.([A-Za-z0-9_-]{70,120})(?=[,}\s]|$)");
+            if(!proofMatch.Success)throw new InvalidOperationException("Device proof unavailable. Update Indie Soft APK.");
+            string license=Value(await Post("license",new {session=session,device=device,publicKey=proofMatch.Groups[1].Value,proof=proofMatch.Groups[2].Value}),"license");
             if(!Token(license)||!(await Task.Run(()=>tools.Run(prefix+Provider+"activate --arg "+license))).Contains("activated=true"))
                 throw new InvalidOperationException("Приставка не подтвердила активацию. Обратитесь к мастеру.");
             bar.Value=100;
