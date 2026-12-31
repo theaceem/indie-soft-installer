@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Diagnostics;
 using System.Text;
@@ -73,7 +73,7 @@ internal partial class Installer {
             string input=link.Password.Trim();
             if(!PlaylistUrl(input)){Text("Error","Вставьте полную HTTPS-ссылку на плейлист M3U.");return;}
             string id=(string)devices.SelectedItem;
-            if(!demo&&MessageBox.Show(window,"Приставка: "+id+"\nДобавить плейлист? Если список уже есть, он будет заменён после проверки нового.", "Indie TV",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(!demo&&!ConfirmAction("Подключить Indie TV","Приставка: "+id+"\nПодключить плейлист? Если список уже есть, он будет заменён только после проверки нового.","Подключить"))return;
             Lock(true);Text("Error","Проверяем плейлист…");
             try{
                 int count;

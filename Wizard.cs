@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
@@ -51,7 +51,7 @@ internal partial class Installer {
             return u.Scheme=="https"||(u.Scheme=="http"&&u.Host=="127.0.0.1")?u:null;
         }
         internal static bool Test(){
-            if(HomeComponent("priority=2\ncom.google.android.apps.tv.launcherx/.home.HomeActivity")!="com.google.android.apps.tv.launcherx/.home.HomeActivity"||HomeComponent("No activity found")!=""||!EasyTest()||!RouteTest()||!PlaylistUrl("https://example.org/user.m3u?x=1&b=2")||PlaylistUrl("file:///bad")||PlaylistUrl("https://localhost/a")||!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
+            if(HomeComponent("priority=2\ncom.google.android.apps.tv.launcherx/.home.HomeActivity")!="com.google.android.apps.tv.launcherx/.home.HomeActivity"||HomeComponent("No activity found")!=""||!EasyTest()||!XiaomiModeTest()||!RouteTest()||!PlaylistUrl("https://example.org/user.m3u?x=1&b=2")||PlaylistUrl("file:///bad")||PlaylistUrl("https://localhost/a")||!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
             using(var t=new Installer()){
                 var w=new Wizard(t,true); Func<string> result; var connection=w.ConnectionWindow(out result); if(connection.Content==null||result()!=null)return false; connection.Close();
                 for(int n=0;n<5;n++)w.Render(n);w.ChannelPage();
@@ -73,6 +73,7 @@ internal partial class Installer {
             string configured=Environment.GetEnvironmentVariable("INDIESOFT_SERVER");
             endpoint=Server(String.IsNullOrWhiteSpace(configured)?BuildEndpoint.Url:configured);
             using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("Wizard.xaml"))window=(Window)XamlReader.Load(stream);
+            ApplyBrandIcon(window);
             devices=Get<ComboBox>("Devices");code=Get<TextBox>("Code");next=Get<Button>("Next");more=Get<Button>("More");expert=Get<Button>("Expert");back=Get<Button>("Back");bar=Get<ProgressBar>("Progress");
             SetupTv();SetupDock();Get<Button>("RestoreHome").Click+=async(sender,e)=>{restoreHome=true;Render(1);Text("Info","Выберите приставку, где нужно вернуть стандартный главный экран.");await Scan(false);};expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
             next.Click+=async(s,e)=>await Advance();
@@ -277,7 +278,7 @@ internal partial class Installer {
             string input=Normalize(code.Text);
             if(!GoodCode(input)){Text("Error","Проверьте код. В нём должно быть 12 букв и цифр.");return;}
             string id=(string)devices.SelectedItem;
-            if(!demo&&MessageBox.Show(window,"Приставка: "+id+"\nСервер: "+endpoint.Host+"\nПродолжить установку только если вы доверяете этому серверу.", "Indie Soft",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(!demo&&!ConfirmAction("Установить Indie Soft","Приставка: "+id+"\nСервер: "+endpoint.Host+"\nПродолжайте только если доверяете этому серверу.","Установить"))return;
             Lock(true);Render(3);bar.Value=0;
             try{
                 if(demo){
@@ -294,17 +295,20 @@ internal partial class Installer {
         async Task RestoreDefaultHome(){
             string id=(string)devices.SelectedItem;
             if(!Serial(id))return;
-            if(MessageBox.Show(window,"Вернуть стандартный главный экран на выбранной приставке? Indie Soft и его данные не удаляются.","Indie Soft",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(!ConfirmAction("Вернуть Android TV","Вернуть штатный экран на выбранной приставке? На совместимой Xiaomi штатные приложения будут снова включены. Indie Soft и его данные останутся установленными.","Вернуть Android TV"))return;
             Lock(true);
             try{
-                string p="-s "+id+" ",stock="com.google.android.apps.tv.launcherx/.home.HomeActivity";
-                string candidates=await Task.Run(()=>tools.Run(p+"shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME"));
-                if(candidates.Split('\n').Any(x=>x.Trim()==stock)){
-                    await Task.Run(()=>tools.Run(p+"shell cmd package set-home-activity --user 0 "+stock));
-                    if(HomeComponent(await Task.Run(()=>tools.Run(p+"shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")))!=stock)throw new Exception();
-                    await Task.Run(()=>tools.Run(p+"shell am start -n "+stock));Render(0);Text("Info","Стандартный Android TV восстановлен. Indie Soft не удалён.");
-                }else{await Task.Run(()=>tools.Run(p+"shell am start -a android.settings.HOME_SETTINGS"));Text("Info","Выберите стандартный главный экран в настройках ТВ.");}
-            }catch{Text("Error","Не удалось подтвердить восстановление. Откройте настройки главного экрана ТВ или обратитесь к мастеру.");}
+                string prefix="-s "+id+" ";
+                if(await Task.Run(()=>CompatibleXiaomi(prefix))){
+                    await Task.Run(()=>RestoreXiaomi(prefix,1,0));
+                }
+                string candidates=await Task.Run(()=>tools.Run(prefix+HomeQuery));
+                if(candidates.Split('\n').Any(x=>x.Trim()==StockHome)){
+                    await Task.Run(()=>tools.Run(prefix+"shell cmd package set-home-activity --user 0 "+StockHome));
+                    if(!await VerifyHome(prefix,StockHome))throw new Exception();
+                    Render(0);Text("Info","Android TV восстановлен. Кнопка «Домой» проверена. Indie Soft остался обычным приложением.");
+                }else{await Task.Run(()=>tools.Run(prefix+"shell am start -a android.settings.HOME_SETTINGS"));Text("Info","Выберите штатный главный экран в настройках ТВ.");}
+            }catch{Text("Error","Не удалось подтвердить восстановление. Подключите устройство повторно и нажмите «Вернуть Android TV». Не удаляйте приложения.");}
             finally{Lock(false);}
         }
         const string IndieHome="studio.indiesoft.tv/.Home";
@@ -312,25 +316,26 @@ internal partial class Installer {
             return output.Split('\n').Select(x=>x.Trim()).LastOrDefault(x=>Regex.IsMatch(x,@"^[A-Za-z0-9_.]+/[A-Za-z0-9_.]+$"))??"";
         }
         async Task ConfigureHome(string id){
-            string prefix="-s "+id+" ",resolve=prefix+"shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME";
-            string old="";
+            homeVerified=false;homeNotice="";
+            string prefix="-s "+id+" ",old="";
             Text("Info","Настраиваем кнопку «Домой»…");
             try{
-                old=HomeComponent(await Task.Run(()=>tools.Run(resolve)));
+                old=HomeComponent(await Task.Run(()=>tools.Run(prefix+HomeResolve)));
                 if(String.IsNullOrEmpty(old))throw new Exception();
                 await Task.Run(()=>tools.Run(prefix+"shell cmd package set-home-activity --user 0 "+IndieHome));
-                var actual=HomeComponent(await Task.Run(()=>tools.Run(resolve)));
-                if(actual==IndieHome){
-                    await Task.Run(()=>tools.Run(prefix+"shell input keyevent KEYCODE_HOME"));
-                    await Task.Delay(800);
-                    string foreground=await Task.Run(()=>tools.Run(prefix+"shell dumpsys activity activities"));
-                    homeVerified=Regex.IsMatch(foreground,@"(?m)^\s*topResumedActivity=.*studio\.indiesoft\.tv/\.Home\b");
-                }
-
+                homeVerified=await VerifyHome(prefix,IndieHome);
             }catch{}
+            if(!homeVerified && old==StockHome){
+                bool compatible=false;
+                try{compatible=await Task.Run(()=>CanSwitchXiaomi(prefix));}catch{}
+                if(compatible && ConfirmAction("Indie Soft вместо Android TV","На этой прошивке Xiaomi кнопка «Домой» работает с Indie Soft только после отключения двух штатных пакетов Google TV. Они останутся в системе. Установщик проверит Home и автоматически вернёт исходное состояние при сбое. Чтобы вернуть обычный экран позже, запустите установщик и нажмите «Вернуть Android TV».","Включить режим Indie Soft")){
+                    Text("Info","Проверяем совместимый режим Xiaomi…");
+                    try{homeVerified=await Task.Run(()=>SwitchXiaomi(prefix));}catch{}
+                }
+            }
             if(!homeVerified){
                 if(!String.IsNullOrEmpty(old)&&old!=IndieHome)try{await Task.Run(()=>tools.Run(prefix+"shell cmd package set-home-activity --user 0 "+old));}catch{}
-                homeNotice="Установка и лицензия готовы. Прошивка ТВ не разрешила назначить Indie Soft кнопкой «Домой». Штатный лаунчер сохранён. Откройте Indie Soft из приложений; для замены Home обратитесь к мастеру.";
+                homeNotice="Установка и лицензия готовы. Прошивка не разрешила назначить Indie Soft кнопкой «Домой» или режим был отменён. Он доступен из списка приложений. Чтобы вернуть штатный Home, нажмите «Вернуть Android TV».";
                 try{await Task.Run(()=>tools.Run(prefix+"shell am start -n "+IndieHome));}catch{}
             }
         }

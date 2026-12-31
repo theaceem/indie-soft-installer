@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -65,6 +65,7 @@ internal partial class Installer {
             LocateAdb();
             var dialog=new Window{Title="Indie Soft  /  Подключение",WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=620,SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-20,ResizeMode=ResizeMode.NoResize,Background=Paint("#0B202D"),Foreground=Paint("#F6FAFF"),FontFamily=new FontFamily("Segoe UI")};
             if(window.IsLoaded)dialog.Owner=window;
+            ApplyBrandIcon(dialog);
             var panel=new StackPanel{Margin=new Thickness(30,24,30,24)};
             dialog.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             panel.Children.Add(ConnectionText("INDIE SOFT  /  НАСТРОЙКА",13,"#FFBF88"));

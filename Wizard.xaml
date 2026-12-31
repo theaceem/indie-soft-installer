@@ -1,7 +1,20 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Indie Soft Installer" Width="974" Height="654" MinHeight="525" MinWidth="760" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Foreground="#F6FAFF" UseLayoutRounding="True">
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Indie Soft Installer" Width="974" Height="654" MinHeight="525" MinWidth="760" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Foreground="#F6FAFF" UseLayoutRounding="True">
  <Window.Resources>
   <SolidColorBrush x:Key="gold" Color="#FFBF88"/>
   <Geometry x:Key="symbol">M31 3H11A10 10 0 0 0 1 13v6l7-5a4 4 0 0 1 4-4h12zM1 29h20a10 10 0 0 0 10-10v-6l-7 5a4 4 0 0 1-4 4H8zM10 19l8-6h5l-8 6z</Geometry>
+  <Style TargetType="ComboBoxItem">
+   <Setter Property="Background" Value="#102C3B"/><Setter Property="Foreground" Value="#F6FAFF"/><Setter Property="Padding" Value="12,9"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="ItemBorder" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemBorder" Property="Background" Value="#28495A"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemBorder" Property="Background" Value="#33596A"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Background" Value="#102C3B"/><Setter Property="Foreground" Value="#F6FAFF"/><Setter Property="BorderBrush" Value="#A77A58"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+    <Grid><ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="#102C3B" BorderBrush="#A77A58" BorderThickness="1" CornerRadius="10"><Path Data="M 0 0 L 5 5 L 10 0" Stroke="#FFBF88" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="15"/></Border></ControlTemplate></ToggleButton.Template>
+    </ToggleButton><ContentPresenter IsHitTestVisible="False" Margin="13,10,38,10" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center"/>
+    <Popup Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"><Border Margin="0,6,0,0" Background="#102C3B" BorderBrush="#A77A58" BorderThickness="1" CornerRadius="8" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}"><ScrollViewer MaxHeight="270"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer></Border></Popup>
+   </Grid></ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style TargetType="Button">
    <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#D6E4EC"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="12,9"/><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
