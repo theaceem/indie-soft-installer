@@ -36,6 +36,7 @@
     <TextBlock Text="Indie Soft" Margin="10,0" FontSize="23" FontWeight="Bold"/>
    </StackPanel>
    <Button Name="Expert" Content="Режим мастера" VerticalAlignment="Top" HorizontalAlignment="Right" FontSize="14" Background="#11FFFFFF" Margin="0,32,49,0"/>
+   <Button Name="Guide" Content="Инструкция  ↗" ToolTip="Открыть руководство в Google Документах" AutomationProperties.Name="Открыть инструкцию" Foreground="#FFCA98" VerticalAlignment="Top" HorizontalAlignment="Right" FontSize="14" Background="#11FFFFFF" Margin="0,32,235,0"/>
    <Button Name="RestoreHome" Content="Вернуть Android TV" VerticalAlignment="Top" HorizontalAlignment="Right" FontSize="14" Background="#11FFFFFF" Margin="0,78,49,0"/>
    <Button Name="RestoreIndie" Content="Вернуть Indie Soft" VerticalAlignment="Top" HorizontalAlignment="Right" FontSize="14" Background="#11FFFFFF" Margin="0,78,235,0"/>
    <Path Name="Mark" Data="{StaticResource symbol}" Stretch="Uniform" Width="267" Height="249" HorizontalAlignment="Right" Margin="0,0,86,0" RenderTransformOrigin=".5,.5">

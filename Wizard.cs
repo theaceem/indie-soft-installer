@@ -27,6 +27,7 @@ internal partial class Installer {
         internal readonly Window window;
         readonly Installer tools;
         readonly bool demo;
+        const string GuideUrl="https://docs.google.com/document/d/1SdDJ7vTrKwlj0P99GBNXuJ6ILGcYHrxhs1e7BiQGAIA/edit?usp=sharing";
         readonly ComboBox devices; readonly TextBox code;
         readonly Button next,more,back,expert;
         readonly ProgressBar bar;
@@ -65,7 +66,7 @@ internal partial class Installer {
                 if(w.Pins()!="a.tv,b.tv,c.tv"||list.Children[0]!=first)return false;
                 w.selected.Clear();if(w.Pins()!="none")return false;
                 w.window.Close();
-                var live=new Wizard(t,false); if(live.Get<Button>("RestoreIndie").Visibility!=Visibility.Visible)return false; live.Render(1); if(live.Get<Button>("RestoreIndie").Visibility!=Visibility.Collapsed)return false; live.window.Close();
+                var live=new Wizard(t,false); if(live.Get<Button>("RestoreIndie").Visibility!=Visibility.Visible||live.Get<Button>("Guide").Visibility!=Visibility.Visible||!Uri.IsWellFormedUriString(GuideUrl,UriKind.Absolute))return false; live.Render(1); if(live.Get<Button>("RestoreIndie").Visibility!=Visibility.Collapsed)return false; live.window.Close();
             }
             return true;
         }
@@ -76,6 +77,7 @@ internal partial class Installer {
             using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("Wizard.xaml"))window=(Window)XamlReader.Load(stream);
             ApplyBrandIcon(window);
             devices=Get<ComboBox>("Devices");code=Get<TextBox>("Code");next=Get<Button>("Next");more=Get<Button>("More");expert=Get<Button>("Expert");back=Get<Button>("Back");bar=Get<ProgressBar>("Progress");
+            Get<Button>("Guide").Click+=(s,e)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(GuideUrl){UseShellExecute=true});}catch{Text("Error","Не удалось открыть браузер. Инструкция доступна на странице релиза GitHub.");}};
             SetupTv();SetupDock();Get<Button>("RestoreHome").Click+=async(sender,e)=>{restoreHome=true;Render(1);Text("Info","Выберите приставку, где нужно вернуть стандартный главный экран.");await Scan(false);};Get<Button>("RestoreIndie").Click+=async(sender,e)=>{restoreIndie=true;Render(1);Text("Info","Выберите приставку с активированной Indie Soft.");await Scan(false);};expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
             next.Click+=async(s,e)=>await Advance();
             back.Click+=(s,e)=>Render(page==5?1:page-1);

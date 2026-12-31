@@ -7,7 +7,7 @@
 [![Сборка Windows](https://github.com/theaceem/indie-soft-installer/actions/workflows/windows.yml/badge.svg)](https://github.com/theaceem/indie-soft-installer/actions/workflows/windows.yml)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-ffbd83)](LICENSE)
 
-[Скачать для Windows](https://github.com/theaceem/indie-soft-installer/releases) · [История версий](CHANGELOG.md) · [Сообщить о проблеме](https://github.com/theaceem/indie-soft-installer/issues)
+[Скачать для Windows](https://github.com/theaceem/indie-soft-installer/releases) · [Инструкция](https://docs.google.com/document/d/1SdDJ7vTrKwlj0P99GBNXuJ6ILGcYHrxhs1e7BiQGAIA/edit?usp=sharing) · [История версий](CHANGELOG.md) · [Сообщить о проблеме](https://github.com/theaceem/indie-soft-installer/issues)
 
 </div>
 
