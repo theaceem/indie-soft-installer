@@ -33,7 +33,12 @@ internal partial class Installer {
         Uri endpoint;
         int page; bool busy; string session,order,serial,pendingDevice;
         static readonly JavaScriptSerializer json=new JavaScriptSerializer();
-        static readonly HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromMinutes(3),MaxResponseContentBufferSize=100663296};
+        static readonly HttpClient client=CreateSecureClient();
+        static HttpClient CreateSecureClient(){
+            // Legacy .NET Framework executables otherwise default to obsolete TLS versions.
+            System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
+            return new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromMinutes(3),MaxResponseContentBufferSize=100663296};
+        }
         T Get<T>(string name){return (T)window.FindName(name);}
         void Show(string name,bool value){Get<UIElement>(name).Visibility=value?Visibility.Visible:Visibility.Collapsed;}
         void Text(string name,string text){Get<TextBlock>(name).Text=text;Show(name,text.Length>0);}
