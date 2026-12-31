@@ -31,7 +31,7 @@ internal partial class Installer {
         readonly Button next,more,back,expert;
         readonly ProgressBar bar;
         Uri endpoint;
-        int page; bool busy; string session,order,serial,pendingDevice; bool homeVerified,restoreHome; string homeNotice="";
+        int page; bool busy; string session,order,serial,pendingDevice; bool homeVerified,restoreHome,restoreIndie; string homeNotice="";
         static readonly JavaScriptSerializer json=new JavaScriptSerializer();
         static readonly HttpClient client=CreateSecureClient();
         static HttpClient CreateSecureClient(){
@@ -42,7 +42,7 @@ internal partial class Installer {
         T Get<T>(string name){return (T)window.FindName(name);}
         void Show(string name,bool value){Get<UIElement>(name).Visibility=value?Visibility.Visible:Visibility.Collapsed;}
         void Text(string name,string text){Get<TextBlock>(name).Text=text;Show(name,text.Length>0);}
-        void Lock(bool value){busy=value;foreach(var e in new Control[]{Get<Button>("Customize"),Get<Button>("RestoreHome"),devices,code,next,back,more,expert,link,tv,provider})e.IsEnabled=!value;}
+        void Lock(bool value){busy=value;foreach(var e in new Control[]{Get<Button>("Customize"),Get<Button>("RestoreHome"),Get<Button>("RestoreIndie"),devices,code,next,back,more,expert,link,tv,provider})e.IsEnabled=!value;}
         static string Normalize(string s){return s.Trim().ToUpperInvariant().Replace("-","").Replace(" ","");}
         static bool GoodCode(string s){return Valid(Normalize(s),"[A-HJ-NP-Z2-9]{12}");}
         static Uri Server(string s){
@@ -55,7 +55,7 @@ internal partial class Installer {
             using(var t=new Installer()){
                 var w=new Wizard(t,true); Func<string> result; var connection=w.ConnectionWindow(out result); if(connection.Content==null||result()!=null)return false; connection.Close();
                 for(int n=0;n<5;n++)w.Render(n);w.ChannelPage();
-                w.ReadDock(Sample());w.DrawDock();
+                if(w.Get<Button>("RestoreIndie").Visibility!=Visibility.Collapsed)return false; w.ReadDock(Sample());w.DrawDock();
                 if(w.selected.Count!=3||w.apps.Count!=8||w.Pins()!="a.tv,b.tv,c.tv")return false;
                 var list=w.Get<StackPanel>("Available");
                 var first=(CheckBox)list.Children[0];
@@ -65,6 +65,7 @@ internal partial class Installer {
                 if(w.Pins()!="a.tv,b.tv,c.tv"||list.Children[0]!=first)return false;
                 w.selected.Clear();if(w.Pins()!="none")return false;
                 w.window.Close();
+                var live=new Wizard(t,false); if(live.Get<Button>("RestoreIndie").Visibility!=Visibility.Visible)return false; live.Render(1); if(live.Get<Button>("RestoreIndie").Visibility!=Visibility.Collapsed)return false; live.window.Close();
             }
             return true;
         }
@@ -75,7 +76,7 @@ internal partial class Installer {
             using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("Wizard.xaml"))window=(Window)XamlReader.Load(stream);
             ApplyBrandIcon(window);
             devices=Get<ComboBox>("Devices");code=Get<TextBox>("Code");next=Get<Button>("Next");more=Get<Button>("More");expert=Get<Button>("Expert");back=Get<Button>("Back");bar=Get<ProgressBar>("Progress");
-            SetupTv();SetupDock();Get<Button>("RestoreHome").Click+=async(sender,e)=>{restoreHome=true;Render(1);Text("Info","Выберите приставку, где нужно вернуть стандартный главный экран.");await Scan(false);};expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
+            SetupTv();SetupDock();Get<Button>("RestoreHome").Click+=async(sender,e)=>{restoreHome=true;Render(1);Text("Info","Выберите приставку, где нужно вернуть стандартный главный экран.");await Scan(false);};Get<Button>("RestoreIndie").Click+=async(sender,e)=>{restoreIndie=true;Render(1);Text("Info","Выберите приставку с активированной Indie Soft.");await Scan(false);};expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
             next.Click+=async(s,e)=>await Advance();
             back.Click+=(s,e)=>Render(page==5?1:page-1);
             more.Click+=async(s,e)=>{if(page==5){Render(onlyTv?0:4);return;}if(page==0){new Wizard(tools,true).window.ShowDialog();}else if(page==1){await Scan(true);}};
@@ -217,7 +218,7 @@ internal partial class Installer {
             UpdateChoice();
         }
         void Render(int n){
-            page=n;link.Clear();Show("Customize",n==0||n==4);if(n==0){editing=false;restoreHome=false;homeNotice="";homeVerified=false;}Show("RestoreHome",n==0&&!demo);Show("Playlist",false);Show("Tv",n==0);if(n==0)onlyTv=false;
+            page=n;link.Clear();Show("Customize",n==0||n==4);if(n==0){editing=false;restoreHome=false;restoreIndie=false;homeNotice="";homeVerified=false;}Show("RestoreHome",n==0&&!demo);Show("RestoreIndie",n==0&&!demo);Show("Playlist",false);Show("Tv",n==0);if(n==0)onlyTv=false;
             string[] headings={"Настроим","Выберите","Введите","Устанавливаем","Всё готово"};
             string[] accents={"Indie Soft","приставку","одноразовый код","Indie Soft",""};
             string[] tips={"Подключите компьютер и приставку к одной сети Wi-Fi. Возьмите пульт.","Выберите свою приставку из подключённых к компьютеру устройств.",demo?"Для демо мы подставили пример кода.":"Введите код, который прислал мастер. Он подходит для одной приставки.","Проверяем код заказа…",demo?"Демо завершено. На приставке ничего не изменилось.":homeVerified?"Готово! Кнопка «Домой» открывает Indie Soft. Теперь можно выключить отладку.":String.IsNullOrEmpty(homeNotice)?"Откройте Indie Soft в приложениях на телевизоре.":homeNotice};
@@ -266,7 +267,7 @@ internal partial class Installer {
             if(page==1){
                 if(devices.Items.Count==0){await Scan(false);return;}
                 if(devices.SelectedIndex<0){Text("Error","Выберите приставку.");return;}
-                if(restoreHome){await RestoreDefaultHome();return;}if(editing){await OpenDock();return;}if(onlyTv){ChannelPage();return;}
+                if(restoreHome){await RestoreDefaultHome();return;}if(restoreIndie){await RestoreIndieHome();return;}if(editing){await OpenDock();return;}if(onlyTv){ChannelPage();return;}
                 if(!demo&&endpoint==null&&!String.IsNullOrEmpty(BuildEndpoint.ManifestUrl)){
                     Lock(true);Text("Info","Проверяем адрес сервера Indie Soft…");
                     try{endpoint=await RoutedServer();}catch{}finally{Lock(false);}
@@ -291,6 +292,23 @@ internal partial class Installer {
             }catch(Exception e){
                 Render(2);Text("Error",e is InvalidOperationException?e.Message:"Не удалось завершить установку. Проверьте подключение и повторите с тем же кодом.");
             }finally{Lock(false);}
+        }
+        async Task RestoreIndieHome(){
+            string id=(string)devices.SelectedItem;
+            if(!Serial(id))return;
+            Lock(true);
+            try{
+                string prefix="-s "+id+" ";
+                // The app returns dock data only for an active device license.
+                ReadDock(await Task.Run(()=>tools.Run(prefix+Provider+"dock")));
+                string candidates=await Task.Run(()=>tools.Run(prefix+HomeQuery));
+                if(!candidates.Split('\n').Any(x=>x.Trim()==IndieHome))throw new Exception();
+                if(!ConfirmAction("Вернуть Indie Soft","Сделать уже активированную Indie Soft главным экраном? Новая лицензия и код установки не нужны. При необходимости можно вернуть Android TV.","Вернуть Indie Soft"))return;
+                await ConfigureHome(id);
+                if(homeVerified)Render(4);
+                else Text("Error","Не удалось назначить кнопку «Домой». Indie Soft и лицензия сохранены. Повторите попытку или верните Android TV.");
+            }catch{Text("Error","Не удалось подтвердить активированную Indie Soft. Проверьте приставку и лицензию; новый код автоматически не запрашивается.");}
+            finally{Lock(false);}
         }
         async Task RestoreDefaultHome(){
             string id=(string)devices.SelectedItem;
