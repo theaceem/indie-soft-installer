@@ -31,7 +31,7 @@ internal partial class Installer {
         readonly Button next,more,back,expert;
         readonly ProgressBar bar;
         Uri endpoint;
-        int page; bool busy; string session,order,serial,pendingDevice;
+        int page; bool busy; string session,order,serial,pendingDevice; bool homeVerified,restoreHome; string homeNotice="";
         static readonly JavaScriptSerializer json=new JavaScriptSerializer();
         static readonly HttpClient client=CreateSecureClient();
         static HttpClient CreateSecureClient(){
@@ -42,7 +42,7 @@ internal partial class Installer {
         T Get<T>(string name){return (T)window.FindName(name);}
         void Show(string name,bool value){Get<UIElement>(name).Visibility=value?Visibility.Visible:Visibility.Collapsed;}
         void Text(string name,string text){Get<TextBlock>(name).Text=text;Show(name,text.Length>0);}
-        void Lock(bool value){busy=value;foreach(var e in new Control[]{Get<Button>("Customize"),devices,code,next,back,more,expert,link,tv,provider})e.IsEnabled=!value;}
+        void Lock(bool value){busy=value;foreach(var e in new Control[]{Get<Button>("Customize"),Get<Button>("RestoreHome"),devices,code,next,back,more,expert,link,tv,provider})e.IsEnabled=!value;}
         static string Normalize(string s){return s.Trim().ToUpperInvariant().Replace("-","").Replace(" ","");}
         static bool GoodCode(string s){return Valid(Normalize(s),"[A-HJ-NP-Z2-9]{12}");}
         static Uri Server(string s){
@@ -51,9 +51,9 @@ internal partial class Installer {
             return u.Scheme=="https"||(u.Scheme=="http"&&u.Host=="127.0.0.1")?u:null;
         }
         internal static bool Test(){
-            if(!EasyTest()||!RouteTest()||!PlaylistUrl("https://example.org/user.m3u?x=1&b=2")||PlaylistUrl("file:///bad")||PlaylistUrl("https://localhost/a")||!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
+            if(HomeComponent("priority=2\ncom.google.android.apps.tv.launcherx/.home.HomeActivity")!="com.google.android.apps.tv.launcherx/.home.HomeActivity"||HomeComponent("No activity found")!=""||!EasyTest()||!RouteTest()||!PlaylistUrl("https://example.org/user.m3u?x=1&b=2")||PlaylistUrl("file:///bad")||PlaylistUrl("https://localhost/a")||!GoodCode("K7T4-M9XD-32PH")||GoodCode("123")||Server("http://example.org")!=null||Server("https://example.org")==null)return false;
             using(var t=new Installer()){
-                var w=new Wizard(t,true);
+                var w=new Wizard(t,true); Func<string> result; var connection=w.ConnectionWindow(out result); if(connection.Content==null||result()!=null)return false; connection.Close();
                 for(int n=0;n<5;n++)w.Render(n);w.ChannelPage();
                 w.ReadDock(Sample());w.DrawDock();
                 if(w.selected.Count!=3||w.apps.Count!=8||w.Pins()!="a.tv,b.tv,c.tv")return false;
@@ -74,7 +74,7 @@ internal partial class Installer {
             endpoint=Server(String.IsNullOrWhiteSpace(configured)?BuildEndpoint.Url:configured);
             using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("Wizard.xaml"))window=(Window)XamlReader.Load(stream);
             devices=Get<ComboBox>("Devices");code=Get<TextBox>("Code");next=Get<Button>("Next");more=Get<Button>("More");expert=Get<Button>("Expert");back=Get<Button>("Back");bar=Get<ProgressBar>("Progress");
-            SetupTv();SetupDock();expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
+            SetupTv();SetupDock();Get<Button>("RestoreHome").Click+=async(sender,e)=>{restoreHome=true;Render(1);Text("Info","Выберите приставку, где нужно вернуть стандартный главный экран.");await Scan(false);};expert.Click+=(s,e)=>{if(demo)window.Close();else tools.ShowDialog();};
             next.Click+=async(s,e)=>await Advance();
             back.Click+=(s,e)=>Render(page==5?1:page-1);
             more.Click+=async(s,e)=>{if(page==5){Render(onlyTv?0:4);return;}if(page==0){new Wizard(tools,true).window.ShowDialog();}else if(page==1){await Scan(true);}};
@@ -216,14 +216,14 @@ internal partial class Installer {
             UpdateChoice();
         }
         void Render(int n){
-            page=n;link.Clear();Show("Customize",n==0||n==4);if(n==0)editing=false;Show("Playlist",false);Show("Tv",n==0);if(n==0)onlyTv=false;
+            page=n;link.Clear();Show("Customize",n==0||n==4);if(n==0){editing=false;restoreHome=false;homeNotice="";homeVerified=false;}Show("RestoreHome",n==0&&!demo);Show("Playlist",false);Show("Tv",n==0);if(n==0)onlyTv=false;
             string[] headings={"Настроим","Выберите","Введите","Устанавливаем","Всё готово"};
             string[] accents={"Indie Soft","приставку","одноразовый код","Indie Soft",""};
-            string[] tips={"Подключите компьютер и приставку к одной сети Wi-Fi. Возьмите пульт.","Выберите свою приставку из подключённых к компьютеру устройств.",demo?"Для демо мы подставили пример кода.":"Введите код, который прислал мастер. Он подходит для одной приставки.","Проверяем код заказа…",demo?"Демо завершено. На приставке ничего не изменилось.":"Откройте Indie Soft в приложениях на телевизоре. Теперь можно выключить отладку."};
+            string[] tips={"Подключите компьютер и приставку к одной сети Wi-Fi. Возьмите пульт.","Выберите свою приставку из подключённых к компьютеру устройств.",demo?"Для демо мы подставили пример кода.":"Введите код, который прислал мастер. Он подходит для одной приставки.","Проверяем код заказа…",demo?"Демо завершено. На приставке ничего не изменилось.":homeVerified?"Готово! Кнопка «Домой» открывает Indie Soft. Теперь можно выключить отладку.":String.IsNullOrEmpty(homeNotice)?"Откройте Indie Soft в приложениях на телевизоре.":homeNotice};
             Text("Title",headings[n]);Text("Accent",accents[n]);Text("Info",tips[n]);Text("Error","");
             Show("Devices",n==1);Show("Field",n==2);Show("Progress",n==3);Show("Back",n==1||n==2);
             Show("More",n==1&&!demo||n==0&&!demo);
-            more.Content=n==0?"Посмотреть демо":"Подключить ТВ / ADB";
+            more.Content=n==0?"Посмотреть демо":"Подключить приставку";
             next.Content=new[]{"Начать    →","Продолжить    →",demo?"Продолжить    →":"Установить    →","","Закрыть"}[n];
             Show("Next",n!=3);
             Text("Step",n==4?"Готово":"Шаг "+(n+1)+" из 4");
@@ -246,7 +246,7 @@ internal partial class Installer {
             if(select||!File.Exists(tools.adb))target=AdbDialog();
             devices.Items.Clear();Lock(true);Text("Error","");
             try{
-                if(!File.Exists(tools.adb))throw new Exception("Укажите adb.exe из Android Platform Tools. Если нужна помощь, обратитесь к мастеру.");
+                if(!File.Exists(tools.adb))throw new Exception("Установите компонент подключения из Google Platform Tools.");
                 if(target!=null)await Task.Run(()=>tools.Run("connect "+target));
                 var result=await Task.Run(()=>tools.Run("devices"));
                 foreach(string line in result.Split('\n')){
@@ -254,7 +254,7 @@ internal partial class Installer {
                     if(a.Length==2&&a[1]=="device"&&Serial(a[0]))devices.Items.Add(a[0]);
                 }
                 if(devices.Items.Count==1)devices.SelectedIndex=0;
-                if(devices.Items.Count==0)Text("Error","Нажмите «Подключить ТВ / ADB», введите IP приставки и подтвердите доступ на телевизоре.");
+                if(devices.Items.Count==0)Text("Error","Нажмите «Подключить приставку», введите IP (порт 5555 подставится сам) и подтвердите доступ на телевизоре.");
             }catch(Exception e){Text("Error",e.Message);}
             finally{next.Content=devices.Items.Count==0?"Повторить поиск":"Продолжить    →";Lock(false);}
         }
@@ -265,7 +265,7 @@ internal partial class Installer {
             if(page==1){
                 if(devices.Items.Count==0){await Scan(false);return;}
                 if(devices.SelectedIndex<0){Text("Error","Выберите приставку.");return;}
-                if(editing){await OpenDock();return;}if(onlyTv){ChannelPage();return;}
+                if(restoreHome){await RestoreDefaultHome();return;}if(editing){await OpenDock();return;}if(onlyTv){ChannelPage();return;}
                 if(!demo&&endpoint==null&&!String.IsNullOrEmpty(BuildEndpoint.ManifestUrl)){
                     Lock(true);Text("Info","Проверяем адрес сервера Indie Soft…");
                     try{endpoint=await RoutedServer();}catch{}finally{Lock(false);}
@@ -285,11 +285,54 @@ internal partial class Installer {
                         Text("Info",s);
                         for(int i=0;i<25;i++){await Task.Delay(45);bar.Value++;}
                     }
-                }else await Install(id,input);
+                }else { await Install(id,input); await ConfigureHome(id); }
                 ChannelPage();
             }catch(Exception e){
                 Render(2);Text("Error",e is InvalidOperationException?e.Message:"Не удалось завершить установку. Проверьте подключение и повторите с тем же кодом.");
             }finally{Lock(false);}
+        }
+        async Task RestoreDefaultHome(){
+            string id=(string)devices.SelectedItem;
+            if(!Serial(id))return;
+            if(MessageBox.Show(window,"Вернуть стандартный главный экран на выбранной приставке? Indie Soft и его данные не удаляются.","Indie Soft",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            Lock(true);
+            try{
+                string p="-s "+id+" ",stock="com.google.android.apps.tv.launcherx/.home.HomeActivity";
+                string candidates=await Task.Run(()=>tools.Run(p+"shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME"));
+                if(candidates.Split('\n').Any(x=>x.Trim()==stock)){
+                    await Task.Run(()=>tools.Run(p+"shell cmd package set-home-activity --user 0 "+stock));
+                    if(HomeComponent(await Task.Run(()=>tools.Run(p+"shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")))!=stock)throw new Exception();
+                    await Task.Run(()=>tools.Run(p+"shell am start -n "+stock));Render(0);Text("Info","Стандартный Android TV восстановлен. Indie Soft не удалён.");
+                }else{await Task.Run(()=>tools.Run(p+"shell am start -a android.settings.HOME_SETTINGS"));Text("Info","Выберите стандартный главный экран в настройках ТВ.");}
+            }catch{Text("Error","Не удалось подтвердить восстановление. Откройте настройки главного экрана ТВ или обратитесь к мастеру.");}
+            finally{Lock(false);}
+        }
+        const string IndieHome="studio.indiesoft.tv/.Home";
+        static string HomeComponent(string output){
+            return output.Split('\n').Select(x=>x.Trim()).LastOrDefault(x=>Regex.IsMatch(x,@"^[A-Za-z0-9_.]+/[A-Za-z0-9_.]+$"))??"";
+        }
+        async Task ConfigureHome(string id){
+            string prefix="-s "+id+" ",resolve=prefix+"shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME";
+            string old="";
+            Text("Info","Настраиваем кнопку «Домой»…");
+            try{
+                old=HomeComponent(await Task.Run(()=>tools.Run(resolve)));
+                if(String.IsNullOrEmpty(old))throw new Exception();
+                await Task.Run(()=>tools.Run(prefix+"shell cmd package set-home-activity --user 0 "+IndieHome));
+                var actual=HomeComponent(await Task.Run(()=>tools.Run(resolve)));
+                if(actual==IndieHome){
+                    await Task.Run(()=>tools.Run(prefix+"shell input keyevent KEYCODE_HOME"));
+                    await Task.Delay(800);
+                    string foreground=await Task.Run(()=>tools.Run(prefix+"shell dumpsys activity activities"));
+                    homeVerified=Regex.IsMatch(foreground,@"(?m)^\s*topResumedActivity=.*studio\.indiesoft\.tv/\.Home\b");
+                }
+
+            }catch{}
+            if(!homeVerified){
+                if(!String.IsNullOrEmpty(old)&&old!=IndieHome)try{await Task.Run(()=>tools.Run(prefix+"shell cmd package set-home-activity --user 0 "+old));}catch{}
+                homeNotice="Установка и лицензия готовы. Прошивка ТВ не разрешила назначить Indie Soft кнопкой «Домой». Штатный лаунчер сохранён. Откройте Indie Soft из приложений; для замены Home обратитесь к мастеру.";
+                try{await Task.Run(()=>tools.Run(prefix+"shell am start -n "+IndieHome));}catch{}
+            }
         }
         async Task<byte[]> Post(string route,object body){
             using(var data=new StringContent(json.Serialize(body),Encoding.UTF8,"application/json"))

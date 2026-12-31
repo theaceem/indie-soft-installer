@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Diagnostics;
 using System.Text;
@@ -63,7 +63,7 @@ internal partial class Installer {
             Show("Back",onlyTv);Show("Next",true);Show("More",true);Show("Playlist",true);
             Text("Title","Подключить ТВ");Text("Accent","через iLook");
             Text("Info",demo?"В демо используется пример. Покупки и подключения не будет.":"Выберите и оплатите подписку на сайте провайдера. Затем вставьте ссылку из личного кабинета.");
-            Text("Error","");Text("Step","По желанию");
+            Text("Error",!onlyTv&&!demo&&!homeVerified?"Кнопка «Домой» не назначена. Штатный лаунчер сохранён.":"");Text("Step","По желанию");
             Get<StackPanel>("Dots").Children.Clear();
             if(demo)link.Password="https://example.org/demo.m3u";
             next.Content="Подключить    →";more.Content=onlyTv?"Отмена":"Пропустить";

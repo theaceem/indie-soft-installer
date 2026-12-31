@@ -8,6 +8,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 internal partial class Installer {
     sealed partial class Wizard {
@@ -57,19 +58,36 @@ internal partial class Installer {
             string x;
             return LocalAddress("192.168.1.15",out x)&&x=="192.168.1.15:5555"&&LocalAddress("10.0.0.3:37121",out x)&&x=="10.0.0.3:37121"&&!LocalAddress("8.8.8.8",out x)&&!LocalAddress("192.168.1.1;whoami",out x)&&!LocalAddress("192.168.1.1:99999",out x)&&!LocalAddress("127.0.0.1",out x);
         }
-        string AdbDialog(){
+        static Brush Paint(string hex){return (Brush)new BrushConverter().ConvertFromString(hex);}
+        TextBlock ConnectionText(string title,int size,string color){return new TextBlock{Text=title,FontSize=size,Foreground=Paint(color),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};}
+        Button ConnectionButton(string title,bool primary=false){return new Button{Content=title,FontSize=15,FontWeight=FontWeights.SemiBold,Padding=new Thickness(15,9,15,9),Margin=new Thickness(0,5,0,5),Background=Paint(primary?"#FFBF88":"#203C4B"),Foreground=Paint(primary?"#132432":"#E6F0F6"),BorderThickness=new Thickness(0),Cursor=System.Windows.Input.Cursors.Hand};}
+        Window ConnectionWindow(out Func<string> result){
             LocateAdb();
-            var dialog=new Window{Title="Подключение Android TV",Owner=window,WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=520,Height=440,ResizeMode=ResizeMode.NoResize};
-            var panel=new StackPanel{Margin=new Thickness(25)};
-            dialog.Content=panel;
-            panel.Children.Add(new TextBlock{Text="Подключение приставки",FontSize=24,FontWeight=FontWeights.SemiBold});
-            var status=new TextBlock{Text=File.Exists(tools.adb)?"ADB найден.":"ADB не найден. Загрузите официальные Platform Tools.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,10)};
-            panel.Children.Add(status);
-            var open=new Button{Content="Открыть официальную загрузку Google",Height=34,Margin=new Thickness(0,0,0,8)};
-            open.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo(PlatformToolsPage){UseShellExecute=true});}catch{status.Text="Не удалось открыть браузер.";}};
-            panel.Children.Add(open);
-            var pick=new Button{Content="Выбрать скачанный ZIP или adb.exe",Height=34};
-            pick.Click+=(s,e)=>{
+            var dialog=new Window{Title="Indie Soft  /  Подключение",WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=620,SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-20,ResizeMode=ResizeMode.NoResize,Background=Paint("#0B202D"),Foreground=Paint("#F6FAFF"),FontFamily=new FontFamily("Segoe UI")};
+            if(window.IsLoaded)dialog.Owner=window;
+            var panel=new StackPanel{Margin=new Thickness(30,24,30,24)};
+            dialog.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            panel.Children.Add(ConnectionText("INDIE SOFT  /  НАСТРОЙКА",13,"#FFBF88"));
+            panel.Children.Add(new TextBlock{Text="Подключите приставку",FontSize=32,FontWeight=FontWeights.SemiBold,Foreground=Paint("#F6FAFF"),Margin=new Thickness(0,0,0,10)});
+            panel.Children.Add(ConnectionText("Компьютер и телевизор должны быть в одной домашней сети.",16,"#C5D6E1"));
+            var instructions=new StackPanel{Margin=new Thickness(14)};
+            instructions.Children.Add(ConnectionText("01   Где найти IP-адрес",17,"#FFBF88"));
+            instructions.Children.Add(ConnectionText("На ТВ: Настройки → Сеть и Интернет → ваша сеть Wi-Fi → IP-адрес. Например, 192.168.1.15.",15,"#E6F0F6"));
+            instructions.Children.Add(ConnectionText("02   Разрешите подключение",17,"#FFBF88"));
+            instructions.Children.Add(ConnectionText("Настройки → Система / Об устройстве → нажмите «Сборка» 7 раз. Затем в параметрах разработчика включите отладку по сети и подтвердите запрос на ТВ.",15,"#E6F0F6"));
+            panel.Children.Add(new Border{Background=Paint("#122E3D"),CornerRadius=new CornerRadius(14),Child=instructions,Margin=new Thickness(0,4,0,15)});
+            panel.Children.Add(ConnectionText("IP-адрес приставки",14,"#C5D6E1"));
+            var input=new TextBox{Height=46,Padding=new Thickness(12,9,12,9),FontSize=19,Background=Paint("#102C3B"),Foreground=Brushes.White,CaretBrush=Brushes.White,BorderBrush=Paint("#A77A58"),ToolTip="Например: 192.168.1.15"};
+            panel.Children.Add(input);
+            panel.Children.Add(ConnectionText("Порт 5555 подставляется автоматически. Если ТВ показывает другой порт, можно ввести IP:порт.",13,"#A8C1D0"));
+            var status=ConnectionText("",14,"#FFCB9A");
+            var toolsPanel=new StackPanel{Margin=new Thickness(0,8,0,8)};
+            var setup=ConnectionText("Нужен компонент подключения Windows. Это делается один раз.",14,"#FFCB9A");toolsPanel.Children.Add(setup);
+            var open=ConnectionButton("Скачать официальный компонент Google  ↗");
+            open.Click+=(sender,e)=>{try{Process.Start(new ProcessStartInfo(PlatformToolsPage){UseShellExecute=true});}catch{status.Text="Не удалось открыть браузер.";}};
+            toolsPanel.Children.Add(open);
+            var pick=ConnectionButton("Выбрать скачанный ZIP или adb.exe");
+            pick.Click+=(sender,e)=>{
                 var dlg=new Microsoft.Win32.OpenFileDialog{Filter="Android Platform Tools|*.zip;adb.exe",CheckFileExists=true};
                 if(dlg.ShowDialog(dialog)!=true)return;
                 try{
@@ -78,25 +96,23 @@ internal partial class Installer {
                         ExtractAdb(dlg.FileName,dest);tools.adb=Path.Combine(dest,"adb.exe");
                     }else if(Path.GetFileName(dlg.FileName).Equals("adb.exe",StringComparison.OrdinalIgnoreCase))tools.adb=dlg.FileName;
                     else throw new InvalidDataException();
-                    status.Text="ADB готов.";
-                }catch{status.Text="Не удалось открыть Platform Tools. Скачайте ZIP с официального сайта Google.";}
+                    toolsPanel.Visibility=Visibility.Collapsed;status.Text="Компонент готов.";input.Focus();
+                }catch{status.Text="Не удалось открыть компонент. Используйте официальный ZIP Google.";}
             };
-            panel.Children.Add(pick);
-            panel.Children.Add(new TextBlock{Text="На телевизоре включите отладку по сети и подтвердите подключение. Введите IP своей приставки (при необходимости с портом).",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,18,0,8)});
-            var input=new TextBox{Height=35,FontSize=17,ToolTip="192.168.1.15:5555"};
-            panel.Children.Add(input);
-            var connect=new Button{Content="Подключить по IP",Height=34,Margin=new Thickness(0,8,0,8)};
+            toolsPanel.Children.Add(pick);toolsPanel.Visibility=File.Exists(tools.adb)?Visibility.Collapsed:Visibility.Visible;panel.Children.Add(toolsPanel);
+            panel.Children.Add(status);
             string target=null;
-            connect.Click+=(s,e)=>{
+            var connect=ConnectionButton("Подключить приставку  →",true);connect.IsDefault=true;
+            connect.Click+=(sender,e)=>{
                 string address;
-                if(!File.Exists(tools.adb)){status.Text="Сначала выберите Platform Tools.";return;}
-                if(!LocalAddress(input.Text,out address)){status.Text="Введите корректный IP устройства в своей локальной сети.";return;}
+                if(!File.Exists(tools.adb)){status.Text="Сначала установите компонент подключения.";return;}
+                if(!LocalAddress(input.Text,out address)){status.Text="Введите локальный IP-адрес, например 192.168.1.15.";return;}
                 target=address;dialog.DialogResult=true;
             };
             panel.Children.Add(connect);
-            var search=new Button{Content="Найти уже подключённые устройства",Height=34};
-            search.Click+=(s,e)=>dialog.DialogResult=true;panel.Children.Add(search);
-            dialog.ShowDialog();return target;
+            var search=ConnectionButton("Устройство уже подключено");search.Click+=(sender,e)=>dialog.DialogResult=true;panel.Children.Add(search);
+            dialog.Loaded+=(sender,e)=>input.Focus();result=()=>target;return dialog;
         }
+        string AdbDialog(){Func<string> target;var dialog=ConnectionWindow(out target);dialog.ShowDialog();return target();}
     }
 }
